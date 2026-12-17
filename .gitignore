@@ -1,0 +1,13 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Bamboo: no subir respaldos manuales, fotos originales pesadas ni zips
+_respaldo_*/
+fotos_originales/
+*.zip

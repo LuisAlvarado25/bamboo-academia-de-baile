@@ -1,0 +1,6 @@
+{
+  "name": "Bamboo Academia de Baile",
+  "description": "Sitio oficial de la academia de baile Bamboo en León. Clases de Salsa, Bachata y Cumbia en un ambiente premium, moderno y elegante diseñado para desarrollar confianza.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

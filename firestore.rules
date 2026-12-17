@@ -1,0 +1,122 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================
+    // FUNCIONES
+    // ==========================
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    // ==========================
+    // PLAYLISTS
+    // ==========================
+    match /playlists/{playlistId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+
+      match /lessons/{lessonId} {
+        allow read: if signedIn();
+        allow write: if isAdmin();
+      }
+    }
+
+    // ==========================
+    // USERS
+    // ==========================
+    match /users/{userId} {
+
+      // Cada quien lee su perfil; el admin lee todos
+      allow read: if (signedIn() && request.auth.uid == userId) || isAdmin();
+
+      // Registro: siempre como alumno, inactivo y sin pagos
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.role == "student"
+        && request.resource.data.active == false
+        && request.resource.data.lastPayment == null
+        && request.resource.data.nextPayment == null;
+
+      // El alumno edita su perfil (ej. progreso de videos),
+      // pero NO su rol, estado, pagos, plan ni cursos
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          "role", "active", "archived", "courses",
+          "paymentAmount", "paymentType", "paymentStatus",
+          "lastPayment", "nextPayment", "plan", "classes"
+        ]);
+
+      // El administrador puede todo
+      allow read, write: if isAdmin();
+    }
+
+    // ==========================
+    // ASISTENCIA (solo tú pasas lista)
+    // ==========================
+    match /attendance/{id} {
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+      allow write: if isAdmin();
+    }
+
+    // ==========================
+    // PAGOS (mensualidades y clases sueltas)
+    // ==========================
+    match /payments/{id} {
+      allow read: if signedIn()
+        && (resource.data.uid == request.auth.uid || isAdmin());
+
+      // El alumno solo reporta mensualidades propias, en "pending"
+      allow create: if isAdmin() || (
+        signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == "pending"
+        && request.resource.data.type == "mensualidad"
+        && request.resource.data.source == "alumno"
+      );
+
+      allow update, delete: if isAdmin();
+    }
+
+    // ==========================
+    // CLASE MUESTRA (página /muestra, sin cuenta)
+    // Solo se puede abrir si sabes el código (el id del documento);
+    // nadie puede listar los códigos.
+    // ==========================
+    match /muestra/{code} {
+      allow get: if true;
+      allow list: if false;
+      allow write: if isAdmin();
+    }
+
+    // Quien ve la clase muestra deja nombre y WhatsApp.
+    // Solo se puede crear con un código válido; solo tú los ves.
+    match /prospectos/{id} {
+      allow create: if request.resource.data.keys().hasOnly(["name", "phone", "code", "status", "createdAt"])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 80
+        && request.resource.data.phone is string
+        && request.resource.data.phone.size() == 10
+        && request.resource.data.status == "nuevo"
+        && exists(/databases/$(database)/documents/muestra/$(request.resource.data.code));
+      allow read, update, delete: if isAdmin();
+    }
+
+    // ==========================
+    // AVISO PARA ALUMNOS (config/aviso)
+    // ==========================
+    match /config/{docId} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+  }
+}
